@@ -13,7 +13,6 @@ __pycache__/
 /snapshots/
 /build
 /dist
-/packaging
 *.code-workspace
 *.log
 .shea_logs.json

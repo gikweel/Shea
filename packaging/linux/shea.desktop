@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Shea
+Comment=Private, local-first AI assistant
+Exec=Shea
+Icon=shea
+Categories=Utility;Office;
+Terminal=false
