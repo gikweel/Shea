@@ -96,7 +96,7 @@ def try_no_new_privs() -> bool:
 
         # PR_SET_NO_NEW_PRIVS = 38
         libc = ctypes.CDLL("libc.so.6", use_errno=True)
-        rc = libc.prctl(38, 1, 0, 0, 0)
+        rc = int(libc.prctl(38, 1, 0, 0, 0))
         return rc == 0
     except Exception:
         return False

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from shea.bootstrap import _load_dotenv, build_runtime
+from shea.bootstrap import _load_dotenv, build_runtime, register_demo_intent
 from shea.contracts.enums import TaskState
 from shea.contracts.models import ModelResponse
 from shea.model.scripted import ScriptedModelProvider
@@ -38,6 +38,13 @@ def test_build_runtime_starts(tmp_path: Path) -> None:
     runtime.conn.close()
 
 
+requires_demo = pytest.mark.skipif(
+    register_demo_intent is None,
+    reason="shea.bootstrap_demo is an optional, untracked demo module",
+)
+
+
+@requires_demo
 def test_handle_text_write_note_plan_only(tmp_path: Path) -> None:
     workspace = tmp_path / "ws"
     runtime = build_runtime(tmp_path / "shea.db", workspace=workspace)
@@ -54,6 +61,7 @@ def test_handle_text_write_note_plan_only(tmp_path: Path) -> None:
     runtime.conn.close()
 
 
+@requires_demo
 def test_handle_text_write_note_executes(tmp_path: Path) -> None:
     workspace = tmp_path / "ws"
     runtime = build_runtime(

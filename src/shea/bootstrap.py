@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 import os
 import sqlite3
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
@@ -27,7 +27,6 @@ from shea.app.interaction.service import InteractionService
 from shea.app.recovery import ReconciliationResult
 from shea.app.supervisor import ExecutionSupervisor
 from shea.audit.recorder import AuditRecorder
-from shea.bootstrap_demo import register_demo_intent
 from shea.config.resolver import ConfigResolver, build_default_resolver
 from shea.contracts.models import Task
 from shea.core.orchestrator import Orchestrator
@@ -105,6 +104,14 @@ from shea.tools.registry import ToolRegistry
 from shea.understanding.deterministic import DeterministicIntentMatcher
 from shea.verification.service import VerificationService
 from shea.verification.verifier import VerifierRegistry
+
+DemoIntentRegistrar = Callable[..., None]
+try:
+    from shea.bootstrap_demo import register_demo_intent as _register_demo_intent
+
+    register_demo_intent: DemoIntentRegistrar | None = _register_demo_intent
+except ImportError:
+    register_demo_intent = None
 
 
 @dataclass
@@ -347,7 +354,7 @@ def build_runtime(
         allowed_roots=_resolve_filesystem_roots(filesystem_roots, resolver, workspace)
     )
     verifier_registry = VerifierRegistry()
-    if register_builtins and register_demo_intents:
+    if register_builtins:
         register_builtin_tools(
             registry,
             filesystem_policy=filesystem_policy,
@@ -356,6 +363,7 @@ def build_runtime(
             include_http_fetch=include_http_fetch,
             include_audio=include_audio,
         )
+    if register_demo_intents and register_demo_intent is not None:
         register_demo_intent(matcher, templates, workspace=workspace)
     permit_authority = ExecutionPermitAuthority()
     execution_boundary = execution_boundary or SandboxedExecutionBoundary()
