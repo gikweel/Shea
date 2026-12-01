@@ -8,7 +8,6 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 .hypothesis/
-.github/
 *.egg-info/
 *.db
 /snapshots/
