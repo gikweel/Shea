@@ -189,7 +189,13 @@ Composition root: `shea.bootstrap.build_runtime` → `SheaRuntime`.
 
 | Flag | Default | Effect |
 | --- | --- | --- |
-| `allow_unsafe_execution` | `True` | Dev explicit unsafe boundary if none provided |
+| `db_path` | `":memory:"` | SQLite database; the default keeps nothing after exit |
+| `workspace` | `"./workspace"` | Working directory for the note templates; also the default filesystem root |
+| `filesystem_roots` | `None` | Allowed filesystem roots. Precedence: this argument, then `SHEA_FILESYSTEM_ROOTS` from the effective configuration, then the workspace alone. An empty list means no filesystem access |
+| `config_resolver` | `None` | `None` builds the default layered configuration (machine, user and trusted-project config files, then environment). Pass an empty `ConfigResolver()` for a hermetic runtime |
+| `execution_boundary` | `None` | `None` uses `SandboxedExecutionBoundary()` |
+| `allow_unsafe_execution` | `False` | Currently has **no effect** in `build_runtime`: a boundary is always injected, and `ToolExecutor` only reads this flag when built with no boundary. Pass `execution_boundary` to change isolation |
+| `model_provider` | `None` | `None` builds provider routing from the environment (`SHEA_MODEL_PROVIDER`, ...); pass a `ModelProvider` to override |
 | `include_http_fetch` | `False` | Register `http.fetch` |
 | `include_ep_process` | `False` | `process.local` |
 | `include_ep_application` | `False` | OS application adapters |
@@ -236,7 +242,7 @@ when no newer release exists.
 
 | Env | Role |
 | --- | --- |
-| SHEA_FILESYSTEM_ROOTS | Allowed roots (pathsep-separated) |
+| SHEA_FILESYSTEM_ROOTS | Allowed roots (pathsep-separated); also settable in `~/.shea/config.json` |
 | SHEA_VOSK_MODEL | Path to the extracted local Vosk model directory |
 | SHEA_WAKE_WORD | Phrase that activates audio requests; removed before dispatch |
 | SHEA_MODEL_PROVIDER | `puter` , `ollama` , `ghost` , `openai` |
@@ -331,7 +337,7 @@ The model does not authorize or execute.
 - Audit hash chain detects mid-chain tampering (tip truncation needs external anchor)
 - Runtime realpath / DNS checks beyond pure string policy
 
-`allow_unsafe_execution` defaults to `False`. The runtime injects a `SandboxedExecutionBoundary` by default to constrain resource allocation (`max_output_bytes`), time bounding, and data redaction.
+`build_runtime` always injects an execution boundary: `SandboxedExecutionBoundary` unless you pass `execution_boundary`. It constrains resource allocation (`max_output_bytes`), time bounding, and data redaction. `allow_unsafe_execution` (default `False`) does not change this today; see the flag table above.
 
 ## Tests
 
@@ -384,8 +390,8 @@ pyproject.toml
 
 The V1 composition root registers the built-in filesystem tools and wires
 `PlanningService` with deterministic intent matching and plan templates.
-Model-provider routing remains opt-in: pass a configured `ModelProvider` to
-`build_runtime()` when model fallback is available. The system is securely locked down by default via `SandboxedExecutionBoundary`, bounding all actions by time and memory. production callers
+By default `build_runtime()` builds model-provider routing from the environment;
+pass a configured `ModelProvider` to override it. The system is securely locked down by default via `SandboxedExecutionBoundary`, bounding all actions by time and memory. production callers
 must provide a real boundary and configure `SHEA_FILESYSTEM_ROOTS` or pass
 `filesystem_roots` explicitly.
 

@@ -164,3 +164,27 @@ def test_user_config_file_is_read_and_the_environment_overrides_it(
     runtime = _runtime(tmp_path / "second")
     assert _roots(runtime) == frozenset({str(tmp_path / "from_env")})
     runtime.conn.close()
+
+@pytest.mark.parametrize("flag", [False, True])
+def test_allow_unsafe_execution_currently_has_no_effect_on_the_boundary(
+    flag: bool, tmp_path: Path
+) -> None:
+    """Pins what the README now states. `build_runtime` always injects a
+    boundary, and `ToolExecutor` only reads the flag when it has none, so the
+    flag changes nothing. If someone gives it meaning, this test (and the
+    README row) must change on purpose."""
+    from shea.security.sandbox import SandboxedExecutionBoundary
+
+    runtime = _runtime(tmp_path, config_resolver=ConfigResolver(), allow_unsafe_execution=flag)
+    boundary = runtime.execution_service._tool_executor._boundary  # noqa: SLF001
+    assert isinstance(boundary, SandboxedExecutionBoundary)
+    runtime.conn.close()
+
+
+def test_an_explicit_execution_boundary_is_honoured(tmp_path: Path) -> None:
+    from shea.security.sandbox import SandboxedExecutionBoundary
+
+    custom = SandboxedExecutionBoundary()
+    runtime = _runtime(tmp_path, config_resolver=ConfigResolver(), execution_boundary=custom)
+    assert runtime.execution_service._tool_executor._boundary is custom  # noqa: SLF001
+    runtime.conn.close()

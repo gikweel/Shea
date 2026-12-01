@@ -250,9 +250,11 @@ def build_runtime(
 ) -> SheaRuntime:
     """Build the V1 runtime and reconcile unfinished app-plane work.
 
-    ``allow_unsafe_execution`` is intended for local development only. A
-    production caller should provide a real execution boundary instead of
-    relying on the unsafe fallback in ``ToolExecutor``.
+    ``execution_boundary`` defaults to ``SandboxedExecutionBoundary()``, so a
+    boundary is always present. ``allow_unsafe_execution`` is therefore
+    accepted but currently has no effect here: ``ToolExecutor`` only looks at
+    it when it is constructed with *no* boundary, which this function never
+    does. To change isolation, pass ``execution_boundary``.
     """
     from shea.observability.tracer import configure_tracing
     configure_tracing()
