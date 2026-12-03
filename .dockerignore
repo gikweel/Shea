@@ -1,0 +1,21 @@
+# Keep the container build context small and free of local artefacts.
+.git
+.github
+.hypothesis
+.mypy_cache
+.pytest_cache
+.ruff_cache
+__pycache__
+*.pyc
+build
+dist
+packaging
+tests
+docs
+plugins
+tasks
+workspace
+.shea_logs.json
+node_modules
+Dockerfile
+.dockerignore
