@@ -15,6 +15,7 @@
 services:
   - type: web
     name: shea
+    plan: free
     runtime: docker
     dockerfilePath: ./Dockerfile
     healthCheckPath: /healthz
