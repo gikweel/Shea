@@ -28,6 +28,7 @@ dev = [
     "mypy>=1.10",
     "ruff>=0.6",
     "fastapi",
+    "httpx2",  # required by starlette.testclient (used by the API tests)
     "python-multipart",  # required by the /chat upload route (UploadFile/File)
     "uvicorn",
     "pywebview",

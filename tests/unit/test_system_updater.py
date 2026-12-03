@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from shea import __main__ as shea_main
+from shea import __version__
 from shea.system.updater import UpdateError, UpdateManifest, UpdateService
 
 
@@ -123,7 +124,7 @@ def test_current_checkout_builds_a_rollback_wheel(tmp_path: Path) -> None:
     wheel = service._build_current_wheel(wheel_dir)
 
     assert wheel.is_file()
-    assert wheel.name.startswith("shea-0.1.0-")
+    assert wheel.name.startswith(f"shea-{__version__}-")
 
 
 def test_restore_replaces_code_and_config_but_preserves_database_and_env(
