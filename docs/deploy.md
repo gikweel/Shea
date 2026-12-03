@@ -30,7 +30,9 @@ Configuration via environment variables (all optional):
 | `SHEA_ALLOWED_ORIGINS` | `*` | CORS origins; set this if you serve the UI from a different origin |
 | `SHEA_API_TOKEN` | *(unset)* | **Access token.** When set, every `/api` request requires it (via the web login screen or `Authorization: Bearer`). Strongly recommended on any hosted deployment — generate one with `python3 -c "import secrets; print(secrets.token_urlsafe(32))"` |
 
-Health check endpoint: `GET /api/observability/health`.
+Health check endpoint: `GET /healthz` (unauthenticated liveness probe for
+hosting platforms). The richer authenticated status lives at
+`GET /api/observability/health`.
 
 ## Option A — Render (blueprint included)
 

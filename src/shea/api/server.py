@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from shea.api.auth import TokenAuthMiddleware
@@ -71,6 +72,12 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    # Liveness probe for hosting platforms (Render, Fly, ...). Deliberately
+    # outside /api so the token-auth middleware never blocks it.
+    @app.get("/healthz", include_in_schema=False)
+    async def healthz() -> JSONResponse:
+        return JSONResponse({"status": "ok"})
 
     # Opt-in token auth for hosted deployments (no-op unless SHEA_API_TOKEN
     # is set). Added last so it runs outside the CORS middleware.
