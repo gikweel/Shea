@@ -1,0 +1,22 @@
+# Render Blueprint for the SHEA web server.
+#
+# Deploy from the Render dashboard: New → Blueprint → pick this repository.
+# Render builds the Dockerfile and mounts a persistent disk for the SQLite
+# database. Note: persistent disks require a paid instance type (the free
+# tier is ephemeral and sleeps after 15 minutes of inactivity).
+services:
+  - type: web
+    name: shea
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/observability/health
+    disk:
+      name: shea-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      # Generate a long random value (e.g. `python3 -c "import secrets;
+      # print(secrets.token_urlsafe(32))"`). Leaving this empty exposes the
+      # API without authentication.
+      - key: SHEA_API_TOKEN
+        sync: false

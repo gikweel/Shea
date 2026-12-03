@@ -9,6 +9,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
+from shea.api.auth import TokenAuthMiddleware
+from shea.api.auth import router as auth_router
 from shea.api.routes import (
     consent,
     credentials,
@@ -70,7 +72,12 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
+    # Opt-in token auth for hosted deployments (no-op unless SHEA_API_TOKEN
+    # is set). Added last so it runs outside the CORS middleware.
+    app.add_middleware(TokenAuthMiddleware)
+
     # Mount API routers
+    app.include_router(auth_router, prefix="/api")
     app.include_router(consent.router, prefix="/api")
     app.include_router(interaction.router, prefix="/api")
     app.include_router(memory.router, prefix="/api")

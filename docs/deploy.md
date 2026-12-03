@@ -28,20 +28,40 @@ Configuration via environment variables (all optional):
 | `SHEA_WORKSPACE` | `/data/workspace` | Workspace root for file operations |
 | `SHEA_MODEL_PROVIDER` / `SHEA_MODEL_NAME` / `SHEA_MODEL_API_KEY` | — | Model backend configured from the environment |
 | `SHEA_ALLOWED_ORIGINS` | `*` | CORS origins; set this if you serve the UI from a different origin |
+| `SHEA_API_TOKEN` | *(unset)* | **Access token.** When set, every `/api` request requires it (via the web login screen or `Authorization: Bearer`). Strongly recommended on any hosted deployment — generate one with `python3 -c "import secrets; print(secrets.token_urlsafe(32))"` |
 
 Health check endpoint: `GET /api/observability/health`.
 
-## Option A — Railway (simplest)
+## Option A — Render (blueprint included)
+
+This repository ships a `render.yaml` Blueprint:
+
+1. Push this repository to GitHub (already done).
+2. In Render, **New → Blueprint** and pick the `Shea` repository. Render
+   detects `render.yaml`, builds the `Dockerfile`, and provisions a 1 GB
+   disk mounted at `/data` for the SQLite database.
+3. When prompted, paste a value for `SHEA_API_TOKEN` — this is the access
+   token you will type into the web login screen. Generate it with:
+   `python3 -c "import secrets; print(secrets.token_urlsafe(32))"`
+4. Render assigns a public `*.onrender.com` HTTPS URL; the container already
+   listens on Render's `$PORT`.
+
+> **Free tier caveat:** Render's free plan has **no persistent disk** (your
+> SQLite data would be wiped on redeploy) and the service **sleeps after 15
+> minutes of inactivity** (30s+ cold start on the next visit). For an
+> always-on instance use a paid plan (from ~$7/mo), or pick Railway/Fly.
+
+## Option B — Railway
 
 1. Push this repository to GitHub (already done).
 2. In Railway, **New Project → Deploy from GitHub repo** and pick `Shea`.
    Railway auto-detects the `Dockerfile`.
 3. Add a **volume**: Service → Volumes → mount at `/data`.
-4. Set any environment variables you need (e.g. `SHEA_MODEL_API_KEY`).
+4. Set the environment variables you need — including `SHEA_API_TOKEN`.
 5. Railway assigns a public domain under Settings → Networking; the container
    already listens on Railway's `$PORT`.
 
-## Option B — Fly.io
+## Option C — Fly.io
 
 ```bash
 fly launch --no-deploy          # detects the Dockerfile, pick a region
@@ -52,13 +72,14 @@ fly deploy
 Fly routes HTTPS to your app automatically. Make sure `fly.toml` maps to the
 internal port 8080 (or set `PORT` to match whatever internal port you choose).
 
-## Option C — Any VPS / Docker host
+## Option D — Any VPS / Docker host
 
 ```bash
 docker build -t shea .
 docker volume create shea_data
 docker run -d --name shea -p 8080:8080 \
   -v shea_data:/data \
+  -e SHEA_API_TOKEN=... \
   -e SHEA_MODEL_API_KEY=... \
   --restart unless-stopped \
   shea
@@ -66,12 +87,20 @@ docker run -d --name shea -p 8080:8080 \
 
 Put nginx/Caddy in front for TLS, or use a Cloudflare Tunnel (below).
 
-## ⚠️ Security: the API currently has no authentication
+## ⚠️ Security: protect a hosted instance
 
 SHEA was designed as a localhost desktop app, and the API exposes chat,
-memory, credentials, and tool-execution routes with **no login**. Before
-exposing a hosted instance to the internet, put an authentication layer in
-front of it. Do **not** rely on URL obscurity.
+memory, credentials, and tool-execution routes. Before exposing a hosted
+instance to the internet, do **one** of the following (both is fine):
+
+- **Set `SHEA_API_TOKEN`** (built-in, recommended). The API then rejects
+  unauthenticated requests, and the web UI shows a login screen that
+  exchanges the token for an HTTP-only cookie. Works on any host, no domain
+  required.
+- **Put Cloudflare Access in front** (see below) for SSO-style login without
+  changing the app.
+
+Do **not** rely on URL obscurity.
 
 ## Cloudflare in front (Tunnel + Access)
 
