@@ -246,7 +246,6 @@ def build_runtime(
     filesystem_roots: Iterable[str] | None = None,
     execution_boundary: ExecutionBoundary | None = None,
     config_resolver: ConfigResolver | None = None,
-    allow_unsafe_execution: bool = False,
     include_http_fetch: bool = False,
     model_provider: ModelProvider | None = None,
     register_demo_intents: bool = True,
@@ -257,11 +256,10 @@ def build_runtime(
 ) -> SheaRuntime:
     """Build the V1 runtime and reconcile unfinished app-plane work.
 
-    ``execution_boundary`` defaults to ``SandboxedExecutionBoundary()``, so a
-    boundary is always present. ``allow_unsafe_execution`` is therefore
-    accepted but currently has no effect here: ``ToolExecutor`` only looks at
-    it when it is constructed with *no* boundary, which this function never
-    does. To change isolation, pass ``execution_boundary``.
+    ``execution_boundary`` defaults to ``SandboxedExecutionBoundary()``; there
+    is no unsafe mode. To change isolation, pass your own boundary. (A former
+    ``allow_unsafe_execution`` parameter was removed: it never had any effect
+    here, because a boundary is always injected.)
     """
     from shea.observability.tracer import configure_tracing
     configure_tracing()
@@ -370,7 +368,6 @@ def build_runtime(
     tool_executor = ToolExecutor(
         registry,
         boundary=execution_boundary,
-        allow_unsafe_execution=allow_unsafe_execution,
         permit_authority=permit_authority,
         require_permit=True,
     )

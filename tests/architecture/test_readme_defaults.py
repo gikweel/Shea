@@ -3,6 +3,7 @@
 The table once said `allow_unsafe_execution` defaulted to `True` (the code
 said `False`, and a later README paragraph said `False` too). For security
 flags a wrong default in the docs is a wrong promise, so drift fails here.
+(That flag has since been removed from `build_runtime` entirely.)
 """
 
 from __future__ import annotations
@@ -57,5 +58,5 @@ def test_every_boolean_flag_is_documented() -> None:
 
 def test_the_security_sensitive_defaults_are_the_safe_ones() -> None:
     flags = {n: _literal(c) for n, c in _documented_flags().items()}
-    assert flags["allow_unsafe_execution"] is False
+    assert "allow_unsafe_execution" not in flags  # removed: there is no unsafe mode
     assert flags["filesystem_roots"] is None  # None -> workspace only, never "everything"

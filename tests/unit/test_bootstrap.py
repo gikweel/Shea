@@ -67,7 +67,6 @@ def test_handle_text_write_note_executes(tmp_path: Path) -> None:
     runtime = build_runtime(
         tmp_path / "shea.db",
         workspace=workspace,
-        allow_unsafe_execution=True,
     )
 
     result = runtime.interaction_service.handle_text(

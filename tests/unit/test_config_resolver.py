@@ -20,8 +20,8 @@ def test_config_layer_precedence():
 def test_config_security_invariant():
     resolver = ConfigResolver()
     
-    # "allow_unsafe_execution" is in DEFAULT_SECURITY_INVARIANT_KEYS (usually)
-    # Let's just use whatever is in the set
+    # Any key in DEFAULT_SECURITY_INVARIANT_KEYS must behave this way; use
+    # whichever the set yields.
     if not DEFAULT_SECURITY_INVARIANT_KEYS:
         return
         

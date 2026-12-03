@@ -194,7 +194,6 @@ Composition root: `shea.bootstrap.build_runtime` → `SheaRuntime`.
 | `filesystem_roots` | `None` | Allowed filesystem roots. Precedence: this argument, then `SHEA_FILESYSTEM_ROOTS` from the effective configuration, then the workspace alone. An empty list means no filesystem access |
 | `config_resolver` | `None` | `None` builds the default layered configuration (machine, user and trusted-project config files, then environment). Pass an empty `ConfigResolver()` for a hermetic runtime |
 | `execution_boundary` | `None` | `None` uses `SandboxedExecutionBoundary()` |
-| `allow_unsafe_execution` | `False` | Currently has **no effect** in `build_runtime`: a boundary is always injected, and `ToolExecutor` only reads this flag when built with no boundary. Pass `execution_boundary` to change isolation |
 | `model_provider` | `None` | `None` builds provider routing from the environment (`SHEA_MODEL_PROVIDER`, ...); pass a `ModelProvider` to override |
 | `include_http_fetch` | `False` | Register `http.fetch` |
 | `include_ep_process` | `False` | `process.local` |
@@ -337,7 +336,7 @@ The model does not authorize or execute.
 - Audit hash chain detects mid-chain tampering (tip truncation needs external anchor)
 - Runtime realpath / DNS checks beyond pure string policy
 
-`build_runtime` always injects an execution boundary: `SandboxedExecutionBoundary` unless you pass `execution_boundary`. It constrains resource allocation (`max_output_bytes`), time bounding, and data redaction. `allow_unsafe_execution` (default `False`) does not change this today; see the flag table above.
+`build_runtime` always injects an execution boundary: `SandboxedExecutionBoundary` unless you pass `execution_boundary`, and it has no unsafe mode. The boundary constrains resource allocation (`max_output_bytes`), time bounding, and data redaction.
 
 ## Tests
 
