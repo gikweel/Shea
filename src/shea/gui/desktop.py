@@ -100,10 +100,19 @@ def _start_server_thread(host: str, port: int) -> _ServerHandle:
 
 
 def _server_is_ready(url: str) -> bool:
+    """True only when a *Shea* server answers at ``url``.
+
+    A bare TCP/HTTP probe is not enough: another local server (an IDE's
+    built-in webserver, a leftover process) may have claimed the port after
+    it was picked, and its 404 would otherwise count as "ready". The probe
+    therefore requires a 200 from ``/healthz`` carrying Shea's body.
+    """
+    probe_url = url.rstrip("/") + "/healthz"
     try:
-        with urllib.request.urlopen(url, timeout=2) as response:
-            status = int(response.status)
-            return 200 <= status < 500
+        with urllib.request.urlopen(probe_url, timeout=2) as response:
+            if int(response.status) != 200:
+                return False
+            return b"ok" in response.read(64)
     except (urllib.error.URLError, OSError):
         return False
 

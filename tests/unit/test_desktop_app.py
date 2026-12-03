@@ -72,3 +72,64 @@ def test_start_server_thread_surfaces_startup_failure(
     assert handle.failure, "expected the startup failure to be recorded"
     assert isinstance(handle.failure[0], RuntimeError)
     handle.server.should_exit = True
+
+
+class _FakeProbeResponse:
+    """Minimal stand-in for the object urlopen yields in a with-block."""
+
+    def __init__(self, status: int, body: bytes) -> None:
+        self.status = status
+        self._body = body
+
+    def __enter__(self) -> _FakeProbeResponse:
+        return self
+
+    def __exit__(self, *args: object) -> None:
+        return None
+
+    def read(self, n: int = -1) -> bytes:
+        return self._body
+
+
+def test_server_is_ready_rejects_foreign_servers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Another server's 404 must NOT count as Shea being ready."""
+    from shea.gui import desktop
+
+    seen_urls: list[str] = []
+
+    def fake_urlopen(url: str, timeout: float) -> _FakeProbeResponse:
+        seen_urls.append(str(url))
+        return _FakeProbeResponse(404, b"File does not exist.")
+
+    monkeypatch.setattr(desktop.urllib.request, "urlopen", fake_urlopen)
+    assert desktop._server_is_ready("http://127.0.0.1:63345/") is False
+    assert seen_urls == ["http://127.0.0.1:63345/healthz"]
+
+
+def test_server_is_ready_accepts_shea_healthz(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from shea.gui import desktop
+
+    monkeypatch.setattr(
+        desktop.urllib.request,
+        "urlopen",
+        lambda url, timeout: _FakeProbeResponse(200, b'{"status":"ok"}'),
+    )
+    assert desktop._server_is_ready("http://127.0.0.1:8000/") is True
+
+
+def test_server_is_ready_rejects_non_shea_200(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A 200 from a foreign app without Shea's body is still not ready."""
+    from shea.gui import desktop
+
+    monkeypatch.setattr(
+        desktop.urllib.request,
+        "urlopen",
+        lambda url, timeout: _FakeProbeResponse(200, b"<html>JetBrains</html>"),
+    )
+    assert desktop._server_is_ready("http://127.0.0.1:63342/") is False
