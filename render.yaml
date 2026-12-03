@@ -17,7 +17,7 @@ services:
     name: shea
     runtime: docker
     dockerfilePath: ./Dockerfile
-    healthCheckPath: /api/observability/health
+    healthCheckPath: /healthz
     envVars:
       # Generate a long random value (e.g. `python3 -c "import secrets;
       # print(secrets.token_urlsafe(32))"`). Leaving this empty exposes the

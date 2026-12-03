@@ -94,3 +94,13 @@ def test_logout_clears_cookie(
     status = client.get("/api/auth/status").json()
     assert status == {"required": True, "authenticated": False}
     assert client.get("/api/consent/status").status_code == 401
+
+
+def test_healthz_is_never_blocked_by_auth(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The liveness probe must stay reachable for platform health checks."""
+    monkeypatch.setenv("SHEA_API_TOKEN", "s3cret-token")
+    response = client.get("/healthz")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
