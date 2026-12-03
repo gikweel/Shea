@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import os
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
@@ -9,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from shea.api.routes import (
+    consent,
     credentials,
     interaction,
     memory,
@@ -29,7 +31,16 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     workspace = os.environ.get("SHEA_WORKSPACE", "./workspace")
     
     runtime = build_runtime(db_path=db_path, workspace=workspace, include_http_fetch=True)
-    runtime.model_settings_service.load_saved()
+    try:
+        runtime.model_settings_service.load_saved()
+    except Exception:
+        # A missing or locked OS keyring must not prevent the app from
+        # starting; saved model settings simply stay unloaded until the
+        # user re-enters them.
+        logging.getLogger(__name__).warning(
+            "Could not load saved model settings from the OS keyring",
+            exc_info=True,
+        )
     app.state.runtime = runtime
     
     yield  # Server runs here
@@ -60,6 +71,7 @@ def create_app() -> FastAPI:
     )
 
     # Mount API routers
+    app.include_router(consent.router, prefix="/api")
     app.include_router(interaction.router, prefix="/api")
     app.include_router(memory.router, prefix="/api")
     app.include_router(observability.router, prefix="/api")
