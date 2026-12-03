@@ -41,15 +41,19 @@ This repository ships a `render.yaml` Blueprint:
    detects `render.yaml`, builds the `Dockerfile`, and provisions a 1 GB
    disk mounted at `/data` for the SQLite database.
 3. When prompted, paste a value for `SHEA_API_TOKEN` — this is the access
-   token you will type into the web login screen. Generate it with:
-   `python3 -c "import secrets; print(secrets.token_urlsafe(32))"`
+   token you will type into the web login screen. Generate it locally with
+   `python3 -c "import secrets; print(secrets.token_urlsafe(32))"` and store
+   it in your password manager. Rotate it anytime via Render → Environment.
 4. Render assigns a public `*.onrender.com` HTTPS URL; the container already
    listens on Render's `$PORT`.
 
-> **Free tier caveat:** Render's free plan has **no persistent disk** (your
-> SQLite data would be wiped on redeploy) and the service **sleeps after 15
-> minutes of inactivity** (30s+ cold start on the next visit). For an
-> always-on instance use a paid plan (from ~$7/mo), or pick Railway/Fly.
+> **Free tier behaviour (intentional here):** Render's free plan keeps the
+> container's filesystem **ephemeral** — chats, memory, and settings reset
+> on restart and redeploy — and the service **sleeps after 15 minutes of
+> inactivity** (a cold start of ~30s on the next visit). For a hosted web
+> version that should not retain user content this is a feature, not a bug.
+> If you later want persistence, add a paid plan and a disk mounted at
+> `/data` (see the commented block in `render.yaml`).
 
 ## Option B — Railway
 
