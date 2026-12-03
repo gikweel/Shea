@@ -61,6 +61,11 @@ def _configure_server_logging() -> None:
     read, and uvicorn swallows lifespan/bind failures into ``sys.exit(3)``.
     Capturing its loggers to a file preserves the *real* error so the error
     page and support conversations are not stuck guessing.
+
+    Must be called **after** ``uvicorn.Config`` is constructed: uvicorn's
+    constructor applies ``logging.config.dictConfig``, which removes every
+    handler attached to the loggers it configures — handlers added before
+    it are silently discarded and the log file stays empty.
     """
     try:
         log_path = _server_log_path()
@@ -111,7 +116,6 @@ def _start_server_thread(host: str, port: int) -> _ServerHandle:
     recorded on the handle so the error page can explain itself.
     """
     failure: list[BaseException] = []
-    _configure_server_logging()
     app, eager_failure = _build_app_or_failure()
     if eager_failure:
         failure.extend(eager_failure)
@@ -119,10 +123,13 @@ def _start_server_thread(host: str, port: int) -> _ServerHandle:
         server = uvicorn.Server(
             uvicorn.Config(app=None, host=host, port=port)  # type: ignore[arg-type]
         )
+        _configure_server_logging()
         return _ServerHandle(server=server, failure=failure)
 
     config = uvicorn.Config(cast(Any, app), host=host, port=port, log_level="error")
     server = uvicorn.Server(config)
+    # After Config, not before: its dictConfig wipes earlier handlers.
+    _configure_server_logging()
 
     def _run() -> None:
         try:

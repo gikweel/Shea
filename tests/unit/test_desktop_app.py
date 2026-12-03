@@ -164,3 +164,49 @@ def test_error_page_html_includes_server_log_path() -> None:
     assert "log" not in _error_page_html("http://x/", "boom").lower().replace(
         "the api server", ""
     ) or "shea-server.log" not in _error_page_html("http://x/", "boom")
+
+
+def test_server_log_captures_errors_after_uvicorn_dictconfig(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """uvicorn.Config's dictConfig wipes earlier handlers; ours must come after."""
+    import logging.config
+
+    from shea.gui import desktop
+
+    log_path = tmp_path / "shea-server.log"
+    monkeypatch.setattr(desktop, "_server_log_path", lambda: log_path)
+
+    # What _start_server_thread must NOT do: attach handlers, then let
+    # uvicorn's dictConfig remove them (leaves the log empty forever).
+    desktop._configure_server_logging()
+    logging.config.dictConfig(
+        {
+            "version": 1,
+            "disable_existing_loggers": False,
+            "formatters": {"default": {"format": "%(message)s"}},
+            "handlers": {
+                "default": {"class": "logging.StreamHandler", "formatter": "default"}
+            },
+            "loggers": {
+                "uvicorn": {"handlers": ["default"], "level": "INFO"},
+                "uvicorn.error": {"level": "INFO"},
+            },
+        }
+    )
+    assert log_path.read_text() == ""  # wiped, as in the bug
+
+    # The fixed ordering: configure AFTER the dictConfig, then log.
+    desktop._configure_server_logging()
+    logging.getLogger("uvicorn.error").error("startup failed boom")
+    for handler in logging.getLogger("uvicorn.error").handlers:
+        handler.flush()
+    assert "startup failed boom" in log_path.read_text()
+
+    # Cleanup so the tmp file handler does not leak into other tests.
+    for name in ("uvicorn", "uvicorn.error", "uvicorn.access"):
+        logger = logging.getLogger(name)
+        for handler in logger.handlers[:]:
+            if isinstance(handler, logging.FileHandler):
+                logger.removeHandler(handler)
+                handler.close()
