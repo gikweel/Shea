@@ -1,14 +1,16 @@
 from __future__ import annotations
 
+import html
 import os
 import socket
 import sys
 import threading
 import time
+import traceback
 import urllib.error
-import urllib.parse
 import urllib.request
 from pathlib import Path
+from typing import NamedTuple
 
 import uvicorn
 import webview
@@ -67,21 +69,34 @@ def run_api_server(host: str, port: int) -> None:
     uvicorn.run(create_app, host=host, port=port, log_level="error")
 
 
-def _start_server_thread(host: str, port: int) -> uvicorn.Server:
+def _start_server_thread(host: str, port: int) -> _ServerHandle:
     """Serve the API in a daemon thread of the main process.
 
     A subprocess re-launched through multiprocessing is fragile inside a
     PyInstaller bundle (spawn re-executes the frozen exe); a thread keeps
     the server in-process so a startup failure surfaces to the readiness
-    check instead of leaving the window staring at a dead port.
+    check instead of leaving the window staring at a dead port. Any
+    exception raised while starting (e.g. a broken installation) is
+    recorded on the handle so the error page can explain itself.
     """
     config = uvicorn.Config(create_app, host=host, port=port, log_level="error")
     server = uvicorn.Server(config)
-    thread = threading.Thread(
-        target=server.run, name="shea-api-server", daemon=True
-    )
+    failure: list[BaseException] = []
+
+    def _run() -> None:
+        try:
+            server.run()
+        except BaseException as exc:  # noqa: BLE001 - surfaced to the user
+            failure.append(exc)
+            print(
+                "shea: the local API server failed to start,",
+                file=sys.stderr,
+            )
+            traceback.print_exception(type(exc), exc, exc.__traceback__)
+
+    thread = threading.Thread(target=_run, name="shea-api-server", daemon=True)
     thread.start()
-    return server
+    return _ServerHandle(server=server, failure=failure)
 
 
 def _server_is_ready(url: str) -> bool:
@@ -102,14 +117,28 @@ def _wait_for_server(url: str, timeout: float = SERVER_READY_TIMEOUT_SECONDS) ->
     return False
 
 
-def _error_page_url(host: str, port: int) -> str:
+class _ServerHandle(NamedTuple):
+    """The running uvicorn server plus any startup failure it recorded."""
+
+    server: uvicorn.Server
+    failure: list[BaseException]
+
+
+def _error_page_html(expected_url: str, detail: str) -> str:
+    """Build the fallback HTML shown when the local server never came up.
+
+    Returned as a plain string and passed to ``webview.create_window(html=...)``
+    rather than as a ``data:`` URL: some webview backends mishandle long data
+    URIs and navigate to a corrupted URL instead of rendering the page.
+    """
     message = (
         "Shea could not start its local server.<br><br>"
-        f"Expected API at <code>http://{host}:{port}/</code><br><br>"
+        f"Expected API at <code>{html.escape(expected_url)}</code><br><br>"
+        f"Reason: <code>{html.escape(detail)}</code><br><br>"
         "Close this window and try again. If it keeps failing, launch "
-        "<code>shea serve</code> from a terminal to see the error."
+        "<code>python3 -m shea desktop</code> from a terminal to see the error."
     )
-    html = (
+    return (
         "<!DOCTYPE html><html><head><meta charset='utf-8'><title>Shea</title>"
         "<style>body{font-family:sans-serif;background:#14141a;color:#e8e8ee;"
         "display:flex;align-items:center;justify-content:center;height:100vh;"
@@ -118,7 +147,6 @@ def _error_page_url(host: str, port: int) -> str:
         + message
         + "</p></main></body></html>"
     )
-    return "data:text/html;charset=utf-8," + urllib.parse.quote(html)
 
 
 def start_desktop_app(
@@ -134,27 +162,43 @@ def start_desktop_app(
     if port is None or not _port_is_available(host, port):
         port = _pick_free_port(host)
 
-    server = _start_server_thread(host, port)
+    handle = _start_server_thread(host, port)
     url = f"http://{host}:{port}/"
-    if not _wait_for_server(url):
-        url = _error_page_url(host, port)
 
-    window = webview.create_window(  # pyright: ignore[reportUnknownMemberType]
-        title="Shea Agent",
-        url=url,
-        width=1024,
-        height=768,
-        min_size=(800, 600),
-        text_select=True,
-    )
+    if _wait_for_server(url):
+        window = webview.create_window(  # pyright: ignore[reportUnknownMemberType]
+            title="Shea Agent",
+            url=url,
+            width=1024,
+            height=768,
+            min_size=(800, 600),
+            text_select=True,
+        )
+    else:
+        # Render the failure as a native HTML string, not a URL: data: URIs
+        # are unreliable across webview backends and a broken URL can send
+        # the window to whatever else answers on localhost.
+        error = handle.failure[0] if handle.failure else None
+        detail = (
+            f"{type(error).__name__}: {error}" if error else "the API server did not become ready in time."
+        )
+        window = webview.create_window(  # pyright: ignore[reportUnknownMemberType]
+            title="Shea Agent",
+            html=_error_page_html(url, detail),
+            width=1024,
+            height=768,
+            min_size=(800, 600),
+            text_select=True,
+        )
+
     if window is None:
-        server.should_exit = True
+        handle.server.should_exit = True
         raise RuntimeError("Failed to create the Shea desktop window.")
 
     try:
         webview.start(debug=False)
     finally:
-        server.should_exit = True
+        handle.server.should_exit = True
 
 
 if __name__ == "__main__":
