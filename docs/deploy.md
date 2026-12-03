@@ -57,12 +57,16 @@ This repository ships a `render.yaml` Blueprint:
 > If you later want persistence, add a paid plan and a disk mounted at
 > `/data` (see the commented block in `render.yaml`).
 
-## Option B — Hugging Face Spaces (no credit card)
+## Option B — Hugging Face Spaces
 
-Hugging Face Spaces hosts Docker containers for free with **no payment
-information**, at a public `https://<username>-<space>.hf.space` URL. Free
-Spaces sleep after 48 hours of inactivity and reset on wake/restart (ephemeral
-filesystem — the SQLite data is session-lived).
+> **⚠️ Requires a paid plan (PRO, ~$9/mo).** Since mid-2026, Hugging Face no
+> longer allows free accounts to create Docker (or Gradio) Spaces — only
+> static Spaces are free. If you have PRO, the instructions below work.
+
+Hugging Face Spaces hosts Docker containers at a public
+`https://<username>-<space>.hf.space` URL. Spaces sleep after 48 hours of
+inactivity and reset on wake/restart (ephemeral filesystem — the SQLite data
+is session-lived).
 
 1. Create a free account at [huggingface.co](https://huggingface.co).
 2. Create a Space: **New Space** → name it (e.g. `shea`) → SDK: **Docker** →
