@@ -54,7 +54,7 @@ def create_app() -> FastAPI:
     app = FastAPI(
         title="Shea Agent API",
         description="Unified backend for the Shea Web and Desktop GUIs.",
-        version="0.1.0",
+        version="0.1.1",
         lifespan=lifespan,
     )
 
