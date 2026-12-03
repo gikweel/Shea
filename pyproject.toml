@@ -46,6 +46,13 @@ audio = [
 [tool.setuptools.packages.find]
 where = ["src"]
 
+# Non-Python files the app reads at runtime relative to its module path:
+# the bundled web GUI (served by the API server) and the SQLite migrations.
+# Without these, a pip-installed wheel (e.g. in containers) cannot start.
+[tool.setuptools.package-data]
+"shea.gui" = ["web/*", "web/vendor/*"]
+"shea.persistence.sqlite" = ["migrations/*.sql"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
