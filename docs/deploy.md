@@ -14,7 +14,7 @@ do not have to start the desktop server yourself.
 ## What the container does
 
 - Runs `uvicorn shea.api.server:create_app --factory --host 0.0.0.0` on
-  `$PORT` (default `8080`).
+  `$PORT` (default `7860`).
 - Serves the bundled web GUI at `/` and the API under `/api/`.
 - Stores the SQLite database at `/data/shea.db` — **mount a persistent volume
   on `/data`** or your data is lost on redeploy.
@@ -23,7 +23,7 @@ Configuration via environment variables (all optional):
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `PORT` | `8080` | Listen port (set automatically by most platforms) |
+| `PORT` | `7860` | Listen port (set automatically by most platforms) |
 | `SHEA_DB_PATH` | `/data/shea.db` | SQLite database location |
 | `SHEA_WORKSPACE` | `/data/workspace` | Workspace root for file operations |
 | `SHEA_MODEL_PROVIDER` / `SHEA_MODEL_NAME` / `SHEA_MODEL_API_KEY` | — | Model backend configured from the environment |
@@ -57,7 +57,38 @@ This repository ships a `render.yaml` Blueprint:
 > If you later want persistence, add a paid plan and a disk mounted at
 > `/data` (see the commented block in `render.yaml`).
 
-## Option B — Railway
+## Option B — Hugging Face Spaces (no credit card)
+
+Hugging Face Spaces hosts Docker containers for free with **no payment
+information**, at a public `https://<username>-<space>.hf.space` URL. Free
+Spaces sleep after 48 hours of inactivity and reset on wake/restart (ephemeral
+filesystem — the SQLite data is session-lived).
+
+1. Create a free account at [huggingface.co](https://huggingface.co).
+2. Create a Space: **New Space** → name it (e.g. `shea`) → SDK: **Docker** →
+   public → create.
+3. Add your access token as a Space secret: Space **Settings → Variables and
+   secrets** → new secret `SHEA_API_TOKEN` with a generated value
+   (`python3 -c 'import secrets; print(secrets.token_urlsafe(32))'`).
+4. Push this repository into the Space (Spaces are Git repos; use an HF
+   token as the password):
+
+   ```bash
+   git clone https://github.com/<you>/Shea && cd Shea
+   git remote add space https://<hf-username>:<hf-token>@huggingface.co/spaces/<hf-username>/shea
+   git push space main
+   ```
+
+   The `README.md` already carries the Space front-matter (`sdk: docker`,
+   `app_port: 7860`) and the Dockerfile defaults to port 7860, which is what
+   Spaces expects.
+5. The Space builds (~2–3 min) and serves at the Space URL. The login screen
+   appears on first visit; paste `SHEA_API_TOKEN` to unlock.
+
+> Waking a sleeping Space: just open the URL. Building/deploying new versions
+> happens automatically on `git push space main`.
+
+## Option C — Railway
 
 1. Push this repository to GitHub (already done).
 2. In Railway, **New Project → Deploy from GitHub repo** and pick `Shea`.
@@ -67,7 +98,7 @@ This repository ships a `render.yaml` Blueprint:
 5. Railway assigns a public domain under Settings → Networking; the container
    already listens on Railway's `$PORT`.
 
-## Option C — Fly.io
+## Option D — Fly.io
 
 ```bash
 fly launch --no-deploy          # detects the Dockerfile, pick a region
@@ -76,14 +107,14 @@ fly deploy
 ```
 
 Fly routes HTTPS to your app automatically. Make sure `fly.toml` maps to the
-internal port 8080 (or set `PORT` to match whatever internal port you choose).
+internal port 7860 (or set `PORT` to match whatever internal port you choose).
 
-## Option D — Any VPS / Docker host
+## Option E — Any VPS / Docker host
 
 ```bash
 docker build -t shea .
 docker volume create shea_data
-docker run -d --name shea -p 8080:8080 \
+docker run -d --name shea -p 7860:7860 \
   -v shea_data:/data \
   -e SHEA_API_TOKEN=... \
   -e SHEA_MODEL_API_KEY=... \
@@ -114,7 +145,7 @@ This keeps Cloudflare in the picture without Workers:
 
 1. Run SHEA anywhere (VPS, home server, Railway) using the instructions above.
 2. Install `cloudflared` on the host and create a tunnel that points at
-   `http://localhost:8080`.
+   `http://localhost:7860`.
 3. Attach a **Cloudflare Access** application to the tunnel hostname.
    Access puts a login (Google/GitHub/email OTP) in front of the whole app,
    which closes the no-auth gap without changing any SHEA code.

@@ -1,3 +1,13 @@
+---
+title: Shea
+emoji: 🐑
+colorFrom: gray
+colorTo: purple
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 # SHEA
 
 User-sovereign, modular AI agent runtime.
