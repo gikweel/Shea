@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Shea · Privacy Policy</title>
+    <link rel="stylesheet" href="/consent.css" />
+  </head>
+  <body class="shea-legal-body">
+    <main>
+      <p><a href="/index.html">&larr; Back to Shea</a></p>
+      <h1>Privacy Policy</h1>
+      <p class="shea-legal-updated">Version 1.0 · Effective date: [DATE]</p>
+
+      <h2>1. Summary</h2>
+      <p>
+        Shea is local-first. Your database, workspace files, audit log, and settings
+        are stored on your device. We do not operate a central server that receives
+        your chats or files. The main exception to keep in mind: prompts you send are
+        forwarded to the AI model provider <em>you</em> configure.
+      </p>
+
+      <h2>2. What is stored on your device</h2>
+      <ul>
+        <li><strong>Database</strong> — chats, tasks, plans, decisions, and audit events (SQLite).</li>
+        <li><strong>Workspace</strong> — files the agent reads or writes at your direction.</li>
+        <li><strong>Credentials</strong> — API keys are stored via your OS credential store where available.</li>
+        <li><strong>Consent record</strong> — the version and timestamp of the legal text you accepted.</li>
+      </ul>
+
+      <h2>3. What leaves your device</h2>
+      <ul>
+        <li><strong>Model providers.</strong> Text you send to the agent, plus context needed to answer, is sent to the AI provider you configured (for example, OpenAI, Anthropic, or a self-hosted model). That provider processes the data under its own privacy policy.</li>
+        <li><strong>Tool use.</strong> Tools that access the network (for example, URL fetching) send only the requests you or the agent initiate, subject to the network policy you allow.</li>
+        <li><strong>Telemetry.</strong> The Software does not send crash reports, usage analytics, or telemetry to us. [ADJUST IF YOU ADD TELEMETRY.]</li>
+      </ul>
+
+      <h2>4. Third-party services</h2>
+      <p>
+        Model providers and any web resources you direct the agent to are third
+        parties. We do not control and are not responsible for their data practices.
+        Review your provider's privacy policy before sending sensitive information.
+      </p>
+
+      <h2>5. Data retention and deletion</h2>
+      <p>
+        You control retention: delete the app's data directory (or use the in-app
+        controls) to erase your local data, including the database, workspace, and
+        consent record. Uninstalling the app does not automatically delete data in
+        your user directory.
+      </p>
+
+      <h2>6. Children</h2>
+      <p>
+        The Software is not directed at children under the age of digital consent in
+        your jurisdiction, and we do not knowingly collect their data.
+      </p>
+
+      <h2>7. Your rights</h2>
+      <p>
+        Because your data stays on your device, you retain direct control over it.
+        If you believe we process personal data about you, contact [CONTACT EMAIL]
+        to exercise access, correction, or deletion rights under applicable law
+        (for example, GDPR or CCPA).
+      </p>
+
+      <h2>8. Changes</h2>
+      <p>
+        We may update this policy. When the accepted version no longer matches the
+        current version, the app will ask you to review and accept again before use.
+      </p>
+
+      <h2>9. Contact</h2>
+      <p>
+        Questions about privacy: [CONTACT EMAIL].
+      </p>
+    </main>
+  </body>
+</html>

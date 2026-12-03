@@ -1,15 +1,22 @@
 from __future__ import annotations
 
-import multiprocessing
 import os
+import socket
 import sys
+import threading
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 from pathlib import Path
 
 import uvicorn
 import webview
 
 from shea.api.server import create_app
+
+SERVER_READY_TIMEOUT_SECONDS = 30.0
+SERVER_READY_POLL_SECONDS = 0.25
 
 
 def _default_data_directory() -> Path:
@@ -39,14 +46,84 @@ def _configure_data_paths(db_path: str | None, workspace: str | None) -> None:
     Path(os.environ["SHEA_WORKSPACE"]).expanduser().mkdir(parents=True, exist_ok=True)
 
 
+def _port_is_available(host: str, port: int) -> bool:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            sock.bind((host, port))
+        except OSError:
+            return False
+    return True
+
+
+def _pick_free_port(host: str) -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind((host, 0))
+        return int(sock.getsockname()[1])
+
+
 def run_api_server(host: str, port: int) -> None:
-    """Run the FastAPI server in a separate process."""
+    """Run the FastAPI server in the current (or a spawned) process."""
     uvicorn.run(create_app, host=host, port=port, log_level="error")
+
+
+def _start_server_thread(host: str, port: int) -> uvicorn.Server:
+    """Serve the API in a daemon thread of the main process.
+
+    A subprocess re-launched through multiprocessing is fragile inside a
+    PyInstaller bundle (spawn re-executes the frozen exe); a thread keeps
+    the server in-process so a startup failure surfaces to the readiness
+    check instead of leaving the window staring at a dead port.
+    """
+    config = uvicorn.Config(create_app, host=host, port=port, log_level="error")
+    server = uvicorn.Server(config)
+    thread = threading.Thread(
+        target=server.run, name="shea-api-server", daemon=True
+    )
+    thread.start()
+    return server
+
+
+def _server_is_ready(url: str) -> bool:
+    try:
+        with urllib.request.urlopen(url, timeout=2) as response:
+            status = int(response.status)
+            return 200 <= status < 500
+    except (urllib.error.URLError, OSError):
+        return False
+
+
+def _wait_for_server(url: str, timeout: float = SERVER_READY_TIMEOUT_SECONDS) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if _server_is_ready(url):
+            return True
+        time.sleep(SERVER_READY_POLL_SECONDS)
+    return False
+
+
+def _error_page_url(host: str, port: int) -> str:
+    message = (
+        "Shea could not start its local server.<br><br>"
+        f"Expected API at <code>http://{host}:{port}/</code><br><br>"
+        "Close this window and try again. If it keeps failing, launch "
+        "<code>shea serve</code> from a terminal to see the error."
+    )
+    html = (
+        "<!DOCTYPE html><html><head><meta charset='utf-8'><title>Shea</title>"
+        "<style>body{font-family:sans-serif;background:#14141a;color:#e8e8ee;"
+        "display:flex;align-items:center;justify-content:center;height:100vh;"
+        "margin:0}main{max-width:32rem;padding:2rem;text-align:center}</style>"
+        "</head><body><main><h1>Shea failed to start</h1><p>"
+        + message
+        + "</p></main></body></html>"
+    )
+    return "data:text/html;charset=utf-8," + urllib.parse.quote(html)
 
 
 def start_desktop_app(
     host: str = "127.0.0.1",
-    port: int = 8000,
+    port: int | None = None,
     *,
     db_path: str | None = None,
     workspace: str | None = None,
@@ -54,21 +131,14 @@ def start_desktop_app(
     """Launch the native desktop window and the backend server."""
     _configure_data_paths(db_path, workspace)
 
-    # Ensure multiprocessing works nicely on macOS/Windows
-    if sys.platform.startswith("darwin") or sys.platform.startswith("win"):
-        multiprocessing.set_start_method("spawn", force=True)
+    if port is None or not _port_is_available(host, port):
+        port = _pick_free_port(host)
 
-    server_process = multiprocessing.Process(
-        target=run_api_server, args=(host, port), daemon=True
-    )
-    server_process.start()
-
-    # Give the server a moment to bind to the port
-    time.sleep(1.0)
-
+    server = _start_server_thread(host, port)
     url = f"http://{host}:{port}/"
-    
-    # Create the native window and confirm it was initialized before starting the loop.
+    if not _wait_for_server(url):
+        url = _error_page_url(host, port)
+
     window = webview.create_window(  # pyright: ignore[reportUnknownMemberType]
         title="Shea Agent",
         url=url,
@@ -78,15 +148,13 @@ def start_desktop_app(
         text_select=True,
     )
     if window is None:
+        server.should_exit = True
         raise RuntimeError("Failed to create the Shea desktop window.")
 
     try:
-        # Start the native event loop
         webview.start(debug=False)
     finally:
-        # Ensure server is torn down when the window closes
-        server_process.terminate()
-        server_process.join()
+        server.should_exit = True
 
 
 if __name__ == "__main__":
