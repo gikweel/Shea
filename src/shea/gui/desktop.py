@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import html
+import logging
 import os
 import socket
 import sys
@@ -10,7 +11,7 @@ import traceback
 import urllib.error
 import urllib.request
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple, cast
 
 import uvicorn
 import webview
@@ -48,6 +49,36 @@ def _configure_data_paths(db_path: str | None, workspace: str | None) -> None:
     Path(os.environ["SHEA_WORKSPACE"]).expanduser().mkdir(parents=True, exist_ok=True)
 
 
+def _server_log_path() -> Path:
+    """Where the frozen desktop app writes the API server's log output."""
+    return Path(_default_data_directory()) / "shea-server.log"
+
+
+def _configure_server_logging() -> None:
+    """Send uvicorn's log stream (including startup tracebacks) to a file.
+
+    Inside a ``.app`` bundle stderr is not attached to anything a user can
+    read, and uvicorn swallows lifespan/bind failures into ``sys.exit(3)``.
+    Capturing its loggers to a file preserves the *real* error so the error
+    page and support conversations are not stuck guessing.
+    """
+    try:
+        log_path = _server_log_path()
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        handler = logging.FileHandler(log_path)
+        handler.setFormatter(
+            logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s")
+        )
+        for name in ("uvicorn", "uvicorn.error", "uvicorn.access"):
+            logger = logging.getLogger(name)
+            logger.addHandler(handler)
+            if logger.level == logging.NOTSET or logger.level > logging.INFO:
+                logger.setLevel(logging.INFO)
+    except OSError:
+        # Logging must never be the reason the app fails to start.
+        pass
+
+
 def _port_is_available(host: str, port: int) -> bool:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -79,9 +110,19 @@ def _start_server_thread(host: str, port: int) -> _ServerHandle:
     exception raised while starting (e.g. a broken installation) is
     recorded on the handle so the error page can explain itself.
     """
-    config = uvicorn.Config(create_app, host=host, port=port, log_level="error")
-    server = uvicorn.Server(config)
     failure: list[BaseException] = []
+    _configure_server_logging()
+    app, eager_failure = _build_app_or_failure()
+    if eager_failure:
+        failure.extend(eager_failure)
+        # A placeholder server the caller can still signal; never started.
+        server = uvicorn.Server(
+            uvicorn.Config(app=None, host=host, port=port)  # type: ignore[arg-type]
+        )
+        return _ServerHandle(server=server, failure=failure)
+
+    config = uvicorn.Config(cast(Any, app), host=host, port=port, log_level="error")
+    server = uvicorn.Server(config)
 
     def _run() -> None:
         try:
@@ -97,6 +138,22 @@ def _start_server_thread(host: str, port: int) -> _ServerHandle:
     thread = threading.Thread(target=_run, name="shea-api-server", daemon=True)
     thread.start()
     return _ServerHandle(server=server, failure=failure)
+
+
+def _build_app_or_failure() -> tuple[object, list[BaseException]]:
+    """Instantiate the FastAPI app eagerly so mount/import errors surface.
+
+    When ``create_app`` is handed to uvicorn as a factory, uvicorn converts
+    any exception it raises into ``sys.exit(3)`` and logs the real error to
+    stderr — invisible inside a ``.app``. Building it here first means a
+    broken installation (missing assets, bad import) fails with the actual
+    exception, which the error page can show verbatim.
+    """
+    try:
+        return create_app(), []
+    except BaseException as exc:  # noqa: BLE001 - surfaced to the user
+        traceback.print_exception(type(exc), exc, exc.__traceback__)
+        return None, [exc]
 
 
 def _server_is_ready(url: str) -> bool:
@@ -133,7 +190,9 @@ class _ServerHandle(NamedTuple):
     failure: list[BaseException]
 
 
-def _error_page_html(expected_url: str, detail: str) -> str:
+def _error_page_html(
+    expected_url: str, detail: str, log_path: str | None = None
+) -> str:
     """Build the fallback HTML shown when the local server never came up.
 
     Returned as a plain string and passed to ``webview.create_window(html=...)``
@@ -144,6 +203,13 @@ def _error_page_html(expected_url: str, detail: str) -> str:
         "Shea could not start its local server.<br><br>"
         f"Expected API at <code>{html.escape(expected_url)}</code><br><br>"
         f"Reason: <code>{html.escape(detail)}</code><br><br>"
+    )
+    if log_path:
+        message += (
+            "The full server log (with the underlying error) is at "
+            f"<code>{html.escape(log_path)}</code><br><br>"
+        )
+    message += (
         "Close this window and try again. If it keeps failing, launch "
         "<code>python3 -m shea desktop</code> from a terminal to see the error."
     )
@@ -191,9 +257,15 @@ def start_desktop_app(
         detail = (
             f"{type(error).__name__}: {error}" if error else "the API server did not become ready in time."
         )
+        if isinstance(error, SystemExit):
+            detail += (
+                " (uvicorn aborted during startup — usually the port was "
+                "taken by another app, or the API crashed while starting. "
+                "See the server log below.)"
+            )
         window = webview.create_window(  # pyright: ignore[reportUnknownMemberType]
             title="Shea Agent",
-            html=_error_page_html(url, detail),
+            html=_error_page_html(url, detail, str(_server_log_path())),
             width=1024,
             height=768,
             min_size=(800, 600),

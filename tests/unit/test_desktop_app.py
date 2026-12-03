@@ -133,3 +133,34 @@ def test_server_is_ready_rejects_non_shea_200(
         lambda url, timeout: _FakeProbeResponse(200, b"<html>JetBrains</html>"),
     )
     assert desktop._server_is_ready("http://127.0.0.1:63342/") is False
+
+
+def test_start_server_thread_records_eager_create_app_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A create_app crash is recorded directly, not masked as SystemExit(3)."""
+    from shea.gui import desktop
+
+    def broken_create_app() -> None:
+        raise ValueError("missing web assets")
+
+    monkeypatch.setattr(desktop, "create_app", broken_create_app)
+    handle = desktop._start_server_thread("127.0.0.1", 0)
+    assert [type(e) for e in handle.failure] == [ValueError]
+    assert "missing web assets" in str(handle.failure[0])
+    handle.server.should_exit = True
+
+
+def test_error_page_html_includes_server_log_path() -> None:
+    from shea.gui.desktop import _error_page_html
+
+    page = _error_page_html(
+        "http://127.0.0.1:8000/",
+        "SystemExit: 3",
+        log_path="/Users/me/Library/Application Support/Shea/shea-server.log",
+    )
+    assert "shea-server.log" in page
+    # Without a log path the line is omitted entirely.
+    assert "log" not in _error_page_html("http://x/", "boom").lower().replace(
+        "the api server", ""
+    ) or "shea-server.log" not in _error_page_html("http://x/", "boom")
